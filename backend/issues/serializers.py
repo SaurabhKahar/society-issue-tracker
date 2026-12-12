@@ -1,0 +1,89 @@
+from rest_framework import serializers
+from .models import Issue, Comment, Announcement, StatusChange
+from django.utils import timezone
+
+
+class IssueSerializer(serializers.ModelSerializer):
+    reported_by = serializers.ReadOnlyField(source='reported_by.username')
+    me_too_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Issue
+        fields = [
+            'id', 'title', 'description', 'category', 'location',
+            'status', 'withdraw_reason', 'me_too_count', 'reported_by', 'created_at', 'updated_at',
+        ]
+        read_only_fields = ['withdraw_reason']
+
+    def validate_status(self, value):
+        request = self.context['request']
+        if not request.user.is_staff:
+            raise serializers.ValidationError('Only the admin can change the status.')
+        if value == 'withdrawn':
+            raise serializers.ValidationError('Only the resident can withdraw an issue.')
+        return value
+
+    def get_me_too_count(self, obj):
+        return obj.me_toos.count()
+
+class CommentSerializer(serializers.ModelSerializer):
+    author = serializers.ReadOnlyField(source='author.username')
+    author_is_staff = serializers.ReadOnlyField(source='author.is_staff')
+
+    class Meta:
+        model = Comment
+        fields = ['id', 'issue', 'author', 'author_is_staff', 'text', 'created_at']
+
+    def validate_issue(self, issue):
+        user = self.context['request'].user
+        if not user.is_staff and issue.reported_by != user:
+            raise serializers.ValidationError('You can only comment on your own issues.')
+        return issue
+
+class SocietyIssueSerializer(serializers.ModelSerializer):
+    me_too_count = serializers.SerializerMethodField()
+    i_said_me_too = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Issue
+        fields = [
+            'id', 'title', 'category', 'location', 'status',
+            'me_too_count', 'i_said_me_too', 'created_at',
+        ]
+
+    def get_me_too_count(self, obj):
+        return obj.me_toos.count()
+
+    def get_i_said_me_too(self, obj):
+        user = self.context['request'].user
+        return obj.me_toos.filter(user=user).exists()
+
+
+
+class AnnouncementSerializer(serializers.ModelSerializer):
+    created_by = serializers.ReadOnlyField(source='created_by.username')
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Announcement
+        fields = [
+            'id', 'title', 'message', 'valid_until', 'is_active',
+            'status', 'created_by', 'created_at', 'ended_at',
+        ]
+        read_only_fields = ['is_active', 'ended_at']
+
+    def get_status(self, obj):
+        if not obj.is_active:
+            return 'ended'
+        if obj.valid_until and obj.valid_until < timezone.now():
+            return 'expired'
+        return 'active'
+
+
+
+class StatusChangeSerializer(serializers.ModelSerializer):
+    changed_by = serializers.ReadOnlyField(source='changed_by.username')
+
+    class Meta:
+        model = StatusChange
+        fields = ['id', 'changed_by', 'old_status', 'new_status', 'created_at']

@@ -1,0 +1,188 @@
+const API_URL = 'http://127.0.0.1:8000/api';
+
+export async function authRequest(mode, username, password) {
+  const response = await fetch(`${API_URL}/${mode}/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(Object.values(data).flat().join(' '));
+  }
+  return data;
+}
+
+export async function getIssues(token) {
+  const response = await fetch(`${API_URL}/issues/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load issues.');
+  }
+  return response.json();
+}
+
+export async function createIssue(token, issue) {
+  const response = await fetch(`${API_URL}/issues/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify(issue),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(Object.values(data).flat().join(' '));
+  }
+  return data;
+}
+
+export async function updateIssueStatus(token, id, status) {
+  const response = await fetch(`${API_URL}/issues/${id}/`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(Object.values(data).flat().join(' '));
+  }
+  return data;
+}
+
+export async function getStats(token) {
+  const response = await fetch(`${API_URL}/issues/stats/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load statistics.');
+  }
+  return response.json();
+}
+
+export async function getComments(token, issueId) {
+  const response = await fetch(`${API_URL}/comments/?issue=${issueId}`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load comments.');
+  }
+  return response.json();
+}
+
+export async function createComment(token, issueId, text) {
+  const response = await fetch(`${API_URL}/comments/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify({ issue: issueId, text }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(Object.values(data).flat().join(' '));
+  }
+  return data;
+}
+
+export async function withdrawIssue(token, id, reason) {
+  const response = await fetch(`${API_URL}/issues/${id}/withdraw/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify({ reason }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.detail || Object.values(data).flat().join(' '));
+  }
+  return data;
+}
+
+export async function getSocietyIssues(token) {
+  const response = await fetch(`${API_URL}/issues/society/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load society issues.');
+  }
+  return response.json();
+}
+
+export async function toggleMeToo(token, id) {
+  const response = await fetch(`${API_URL}/issues/${id}/me_too/`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.detail || 'Could not update.');
+  }
+  return data;
+}
+
+export async function getAnnouncements(token) {
+  const response = await fetch(`${API_URL}/announcements/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load announcements.');
+  }
+  return response.json();
+}
+
+export async function createAnnouncement(token, announcement) {
+  const response = await fetch(`${API_URL}/announcements/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify(announcement),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.detail || Object.values(data).flat().join(' '));
+  }
+  return data;
+}
+
+export async function endAnnouncement(token, id) {
+  const response = await fetch(`${API_URL}/announcements/${id}/end/`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.detail || 'Could not end the announcement.');
+  }
+  return data;
+}
+
+export async function getHistory(token, issueId) {
+  const response = await fetch(`${API_URL}/issues/${issueId}/history/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load history.');
+  }
+  return response.json();
+}

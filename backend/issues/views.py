@@ -1,0 +1,146 @@
+from django.db.models import Count
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import mixins, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from .models import Issue, Comment, MeToo, Announcement, StatusChange
+from .serializers import IssueSerializer, CommentSerializer, SocietyIssueSerializer, AnnouncementSerializer, StatusChangeSerializer
+
+
+
+class IssueViewSet(viewsets.ModelViewSet):
+    serializer_class = IssueSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_staff:
+            return Issue.objects.all().order_by('-created_at')
+        return Issue.objects.filter(reported_by=user).order_by('-created_at')
+
+    def perform_create(self, serializer):
+        serializer.save(reported_by=self.request.user)
+
+    def perform_update(self, serializer):
+        old_status = serializer.instance.status
+        issue = serializer.save()
+        if issue.status != old_status:
+            StatusChange.objects.create(
+                issue=issue,
+                changed_by=self.request.user,
+                old_status=old_status,
+                new_status=issue.status,
+            )
+
+    @action(detail=True, methods=['post'])
+    def withdraw(self, request, pk=None):
+        issue = self.get_object()
+        if request.user.is_staff:
+            raise PermissionDenied('Only the resident can withdraw an issue.')
+        if issue.status != 'open':
+            raise PermissionDenied('You can only withdraw an issue while it is Open.')
+        reason = request.data.get('reason', '').strip()
+        if not reason:
+            raise ValidationError({'reason': 'Please give a reason.'})
+        old_status = issue.status
+        issue.status = 'withdrawn'
+        issue.withdraw_reason = reason
+        issue.save()
+        StatusChange.objects.create(
+            issue=issue,
+            changed_by=request.user,
+            old_status=old_status,
+            new_status='withdrawn',
+        )
+        return Response(self.get_serializer(issue).data)
+
+    @action(detail=True, methods=['get'])
+    def history(self, request, pk=None):
+        issue = self.get_object()
+        serializer = StatusChangeSerializer(issue.status_changes.all(), many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=['get'])
+    def society(self, request):
+        issues = (
+            Issue.objects.filter(status__in=['open', 'in_progress'])
+            .exclude(reported_by=request.user)
+            .order_by('-created_at')
+        )
+        serializer = SocietyIssueSerializer(
+            issues, many=True, context={'request': request}
+        )
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['post'])
+    def me_too(self, request, pk=None):
+        issue = get_object_or_404(Issue, pk=pk)
+        if request.user.is_staff:
+            raise PermissionDenied('Only residents can use Me too.')
+        if issue.reported_by == request.user:
+            raise PermissionDenied('This is your own issue.')
+        if issue.status not in ['open', 'in_progress']:
+            raise PermissionDenied('This issue is no longer active.')
+        existing = MeToo.objects.filter(issue=issue, user=request.user)
+        if existing.exists():
+            existing.delete()
+        else:
+            MeToo.objects.create(issue=issue, user=request.user)
+        return Response({'me_too_count': issue.me_toos.count()})
+
+    @action(detail=False, methods=['get'])
+    def stats(self, request):
+        rows = self.get_queryset().order_by().values('status').annotate(n=Count('id'))
+        counts = {row['status']: row['n'] for row in rows}
+        return Response({
+            'total': counts.get('open', 0) + counts.get('in_progress', 0) + counts.get('resolved', 0) + counts.get('withdrawn', 0),
+            'open': counts.get('open', 0),
+            'in_progress': counts.get('in_progress', 0),
+            'resolved': counts.get('resolved', 0),
+            'withdrawn': counts.get('withdrawn', 0),
+        })
+
+class CommentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    serializer_class = CommentSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        queryset = Comment.objects.all()
+        if not user.is_staff:
+            queryset = queryset.filter(issue__reported_by=user)
+        issue_id = self.request.query_params.get('issue')
+        if issue_id:
+            queryset = queryset.filter(issue_id=issue_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(author=self.request.user)
+
+
+
+class AnnouncementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    queryset = Announcement.objects.all()
+    serializer_class = AnnouncementSerializer
+    permission_classes = [IsAuthenticated]
+
+    def perform_create(self, serializer):
+        if not self.request.user.is_staff:
+            raise PermissionDenied('Only the admin can post announcements.')
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=True, methods=['post'])
+    def end(self, request, pk=None):
+        if not request.user.is_staff:
+            raise PermissionDenied('Only the admin can end announcements.')
+        announcement = self.get_object()
+        if not announcement.is_active:
+            raise ValidationError({'detail': 'This announcement has already ended.'})
+        announcement.is_active = False
+        announcement.ended_at = timezone.now()
+        announcement.save()
+        return Response(self.get_serializer(announcement).data)
