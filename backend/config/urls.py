@@ -1,13 +1,14 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from issues.views import IssueViewSet, CommentViewSet, AnnouncementViewSet
+from issues.views import IssueViewSet, CommentViewSet, AnnouncementViewSet, ResidentViewSet
 from issues.auth_views import SignupView, LoginView
 
 router = DefaultRouter()
 router.register('issues', IssueViewSet, basename='issue')
 router.register('comments', CommentViewSet, basename='comment')
 router.register('announcements', AnnouncementViewSet, basename='announcement')
+router.register('residents', ResidentViewSet, basename='resident')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

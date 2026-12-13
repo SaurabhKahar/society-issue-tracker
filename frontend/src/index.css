@@ -972,3 +972,81 @@ button:active:not(:disabled) {
     display: none;
   }
 }
+
+/* ---------- Resident approval ---------- */
+.filter-buttons {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.chip {
+  background: #f1f5f9;
+  color: var(--muted);
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.chip.active {
+  background: var(--primary);
+  color: white;
+}
+
+.resident-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
+.resident-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-approve {
+  background: #dcfce7;
+  color: #15803d;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.btn-approve:hover {
+  background: #bbf7d0;
+}
+
+/* ---------- Show / hide password ---------- */
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 64px;
+}
+
+.toggle-password {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  margin: 0;
+  padding: 4px 10px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.toggle-password:hover:not(:disabled),
+.toggle-password:active:not(:disabled) {
+  background: #e0e7ff;
+  transform: translateY(-50%);
+  box-shadow: none;
+}

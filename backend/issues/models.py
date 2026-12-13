@@ -36,6 +36,7 @@ class Issue(models.Model):
     def __str__(self):
         return self.title
 
+
 class Comment(models.Model):
     issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name='comments')
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -48,6 +49,7 @@ class Comment(models.Model):
     def __str__(self):
         return f'{self.author} on {self.issue}'
 
+
 class MeToo(models.Model):
     issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name='me_toos')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -55,7 +57,6 @@ class MeToo(models.Model):
 
     class Meta:
         unique_together = ('issue', 'user')
-
 
 
 class Announcement(models.Model):
@@ -74,7 +75,6 @@ class Announcement(models.Model):
         return self.title
 
 
-
 class StatusChange(models.Model):
     issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name='status_changes')
     changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -84,3 +84,25 @@ class StatusChange(models.Model):
 
     class Meta:
         ordering = ['created_at']
+
+
+class Profile(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+    ]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile'
+    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='decisions',
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'{self.user} - {self.status}'

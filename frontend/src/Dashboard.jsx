@@ -4,6 +4,7 @@ import Comments from './Comments';
 import SocietyIssues from './SocietyIssues';
 import Announcements from './Announcements';
 import History from './History';
+import Residents from './Residents';
 
 const CATEGORIES = [
   ['water', 'Water'],
@@ -27,6 +28,7 @@ const ROLE_HELP = {
     'See every resident\'s issue on the All issues tab',
     'Change an issue\'s status (Open, In Progress, Resolved)',
     'Click a statistics box to filter the list',
+    'Approve or reject new residents on the Residents tab',
     'Comment on any issue and check its History',
     'Post announcements and end them when they are over',
   ],
@@ -34,7 +36,7 @@ const ROLE_HELP = {
     'Report a new issue from the + Report issue tab',
     'Track your own issues and their status on My issues',
     'Click Me too on other residents\' issues in Society issues',
-    'Withdraw your issue if it was posted by mistake while it is still Open (reason required).',
+    'Withdraw your issue while it is still Open (a reason is required)',
     'Comment with the admin and check History on your issues',
   ],
 };
@@ -42,13 +44,16 @@ const ROLE_HELP = {
 const TAB_HINTS = {
   mine: {
     admin: 'All issues reported in the society. Use the status dropdown in "Admin action" to update an issue.',
-    resident: 'Issues you reported by mistake. You can withdraw an issue only while it is Open.',
+    resident: 'Issues you reported. You can withdraw an issue only while it is Open.',
   },
   society: {
     resident: 'Issues from other residents. Click "Me too" if you face the same problem.',
   },
   report: {
     resident: 'Describe the problem and where it is. The admin will see it right away.',
+  },
+  residents: {
+    admin: 'New residents wait here. Check the username, then Approve or Reject. Nothing is deleted.',
   },
   past: {
     admin: 'Announcements that were ended or have expired. Read only.',
@@ -63,7 +68,6 @@ function IssueCard({ issue, user, onStatusChange, onWithdraw }) {
 
   return (
     <div className={`issue ${issue.status === 'withdrawn' ? 'withdrawn' : ''}`}>
-      {/* Title and status (same for everyone) */}
       <div className="issue-top">
         <strong>{issue.title}</strong>
         <span className={`badge ${issue.status}`}>{STATUS_LABELS[issue.status]}</span>
@@ -87,7 +91,6 @@ function IssueCard({ issue, user, onStatusChange, onWithdraw }) {
         {issue.me_too_count > 0 && ` · 👍 ${issue.me_too_count} affected`}
       </small>
 
-      {/* ACTIONS: things this role can change */}
       <div className="actions-box">
         {user.is_staff ? (
           <>
@@ -127,7 +130,6 @@ function IssueCard({ issue, user, onStatusChange, onWithdraw }) {
         )}
       </div>
 
-      {/* VIEW: read and discuss (both roles) */}
       <div className="view-row">
         <button className="btn-link" onClick={() => setShowHistory(!showHistory)}>
           {showHistory ? 'Hide history' : '🕒 History'}
@@ -280,6 +282,14 @@ function Dashboard({ user, onLogout }) {
             </button>
           </>
         )}
+        {user.is_staff && (
+          <button
+            className={tab === 'residents' ? 'tab active' : 'tab'}
+            onClick={() => changeTab('residents')}
+          >
+            Residents
+          </button>
+        )}
         <button
           className={tab === 'past' ? 'tab active' : 'tab'}
           onClick={() => changeTab('past')}
@@ -289,7 +299,6 @@ function Dashboard({ user, onLogout }) {
       </div>
 
       <main className="container">
-        {/* Hint for the current tab + help button */}
         <div className="hint-bar">
           <span>ℹ️ {hint}</span>
           <button className="btn-link" onClick={() => setShowHelp(!showHelp)}>
@@ -370,6 +379,8 @@ function Dashboard({ user, onLogout }) {
         )}
 
         {!user.is_staff && tab === 'society' && <SocietyIssues token={user.token} />}
+
+        {user.is_staff && tab === 'residents' && <Residents token={user.token} />}
 
         {showIssueList && (
           <section className="panel">

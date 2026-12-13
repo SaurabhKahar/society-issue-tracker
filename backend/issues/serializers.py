@@ -1,6 +1,6 @@
-from rest_framework import serializers
-from .models import Issue, Comment, Announcement, StatusChange
 from django.utils import timezone
+from rest_framework import serializers
+from .models import Issue, Comment, Announcement, StatusChange, Profile
 
 
 class IssueSerializer(serializers.ModelSerializer):
@@ -11,7 +11,8 @@ class IssueSerializer(serializers.ModelSerializer):
         model = Issue
         fields = [
             'id', 'title', 'description', 'category', 'location',
-            'status', 'withdraw_reason', 'me_too_count', 'reported_by', 'created_at', 'updated_at',
+            'status', 'withdraw_reason', 'me_too_count',
+            'reported_by', 'created_at', 'updated_at',
         ]
         read_only_fields = ['withdraw_reason']
 
@@ -26,6 +27,7 @@ class IssueSerializer(serializers.ModelSerializer):
     def get_me_too_count(self, obj):
         return obj.me_toos.count()
 
+
 class CommentSerializer(serializers.ModelSerializer):
     author = serializers.ReadOnlyField(source='author.username')
     author_is_staff = serializers.ReadOnlyField(source='author.is_staff')
@@ -39,6 +41,7 @@ class CommentSerializer(serializers.ModelSerializer):
         if not user.is_staff and issue.reported_by != user:
             raise serializers.ValidationError('You can only comment on your own issues.')
         return issue
+
 
 class SocietyIssueSerializer(serializers.ModelSerializer):
     me_too_count = serializers.SerializerMethodField()
@@ -57,7 +60,6 @@ class SocietyIssueSerializer(serializers.ModelSerializer):
     def get_i_said_me_too(self, obj):
         user = self.context['request'].user
         return obj.me_toos.filter(user=user).exists()
-
 
 
 class AnnouncementSerializer(serializers.ModelSerializer):
@@ -80,10 +82,22 @@ class AnnouncementSerializer(serializers.ModelSerializer):
         return 'active'
 
 
-
 class StatusChangeSerializer(serializers.ModelSerializer):
     changed_by = serializers.ReadOnlyField(source='changed_by.username')
 
     class Meta:
         model = StatusChange
         fields = ['id', 'changed_by', 'old_status', 'new_status', 'created_at']
+
+
+class ResidentSerializer(serializers.ModelSerializer):
+    username = serializers.ReadOnlyField(source='user.username')
+    joined = serializers.ReadOnlyField(source='user.date_joined')
+    decided_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Profile
+        fields = ['id', 'username', 'status', 'joined', 'decided_by', 'decided_at']
+
+    def get_decided_by(self, obj):
+        return obj.decided_by.username if obj.decided_by else None

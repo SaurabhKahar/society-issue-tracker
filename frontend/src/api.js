@@ -10,7 +10,7 @@ export async function authRequest(mode, username, password) {
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(Object.values(data).flat().join(' '));
+    throw new Error(data.detail || Object.values(data).flat().join(' '));
   }
   return data;
 }
@@ -185,4 +185,26 @@ export async function getHistory(token, issueId) {
     throw new Error('Could not load history.');
   }
   return response.json();
+}
+
+export async function getResidents(token, status) {
+  const response = await fetch(`${API_URL}/residents/?status=${status}`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load residents.');
+  }
+  return response.json();
+}
+
+export async function decideResident(token, id, action) {
+  const response = await fetch(`${API_URL}/residents/${id}/${action}/`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.detail || 'Could not save the decision.');
+  }
+  return data;
 }

@@ -3,12 +3,15 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from .models import Issue, Comment, MeToo, Announcement, StatusChange
-from .serializers import IssueSerializer, CommentSerializer, SocietyIssueSerializer, AnnouncementSerializer, StatusChangeSerializer
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.response import Response
 
+from .models import Issue, Comment, MeToo, Announcement, StatusChange, Profile
+from .serializers import (
+    IssueSerializer, CommentSerializer, SocietyIssueSerializer,
+    AnnouncementSerializer, StatusChangeSerializer, ResidentSerializer,
+)
 
 
 class IssueViewSet(viewsets.ModelViewSet):
@@ -35,6 +38,18 @@ class IssueViewSet(viewsets.ModelViewSet):
                 old_status=old_status,
                 new_status=issue.status,
             )
+
+    @action(detail=False, methods=['get'])
+    def stats(self, request):
+        rows = self.get_queryset().order_by().values('status').annotate(n=Count('id'))
+        counts = {row['status']: row['n'] for row in rows}
+        return Response({
+            'total': sum(counts.values()),
+            'open': counts.get('open', 0),
+            'in_progress': counts.get('in_progress', 0),
+            'resolved': counts.get('resolved', 0),
+            'withdrawn': counts.get('withdrawn', 0),
+        })
 
     @action(detail=True, methods=['post'])
     def withdraw(self, request, pk=None):
@@ -92,17 +107,6 @@ class IssueViewSet(viewsets.ModelViewSet):
             MeToo.objects.create(issue=issue, user=request.user)
         return Response({'me_too_count': issue.me_toos.count()})
 
-    @action(detail=False, methods=['get'])
-    def stats(self, request):
-        rows = self.get_queryset().order_by().values('status').annotate(n=Count('id'))
-        counts = {row['status']: row['n'] for row in rows}
-        return Response({
-            'total': counts.get('open', 0) + counts.get('in_progress', 0) + counts.get('resolved', 0) + counts.get('withdrawn', 0),
-            'open': counts.get('open', 0),
-            'in_progress': counts.get('in_progress', 0),
-            'resolved': counts.get('resolved', 0),
-            'withdrawn': counts.get('withdrawn', 0),
-        })
 
 class CommentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
     serializer_class = CommentSerializer
@@ -120,7 +124,6 @@ class CommentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.Ge
 
     def perform_create(self, serializer):
         serializer.save(author=self.request.user)
-
 
 
 class AnnouncementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
@@ -144,3 +147,31 @@ class AnnouncementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewse
         announcement.ended_at = timezone.now()
         announcement.save()
         return Response(self.get_serializer(announcement).data)
+
+
+class ResidentViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    serializer_class = ResidentSerializer
+    permission_classes = [IsAdminUser]
+
+    def get_queryset(self):
+        queryset = Profile.objects.select_related('user', 'decided_by').order_by('-created_at')
+        status_filter = self.request.query_params.get('status')
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+        return queryset
+
+    def _decide(self, request, new_status):
+        profile = self.get_object()
+        profile.status = new_status
+        profile.decided_by = request.user
+        profile.decided_at = timezone.now()
+        profile.save()
+        return Response(self.get_serializer(profile).data)
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        return self._decide(request, 'approved')
+
+    @action(detail=True, methods=['post'])
+    def reject(self, request, pk=None):
+        return self._decide(request, 'rejected')
