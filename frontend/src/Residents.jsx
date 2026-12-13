@@ -59,7 +59,9 @@ function Residents({ token }) {
             <strong>{r.username}</strong>
             <div className="muted">
               Signed up {new Date(r.joined).toLocaleDateString()}
-              {r.decided_by && ` · Decided by ${r.decided_by}`}
+              {r.decided_by
+                ? ` · Decided by ${r.decided_by}`
+                : r.status === 'approved' && ' · Existing resident'}
             </div>
           </div>
           <div className="resident-actions">
