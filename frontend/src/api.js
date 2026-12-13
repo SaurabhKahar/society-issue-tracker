@@ -1,16 +1,42 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
 
-export async function authRequest(mode, username, password) {
+const FIELD_LABELS = {
+  username: 'Username',
+  password: 'Password',
+  full_name: 'Full name',
+  flat_number: 'Flat number',
+  phone: 'Phone',
+  resident_type: 'Resident type',
+  email: 'Email',
+};
+
+function formatErrors(data) {
+  if (data.detail) return data.detail;
+  return Object.entries(data)
+    .map(([key, value]) => {
+      const text = [].concat(value).join(' ');
+      const label = FIELD_LABELS[key];
+      return label ? `${label}: ${text}` : text;
+    })
+    .join(' ');
+}
+
+export async function authRequest(mode, username, password, details = {}) {
+  const body = { username, password };
+  if (mode === 'signup') {
+    Object.assign(body, details);
+  }
+
   const response = await fetch(`${API_URL}/${mode}/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify(body),
   });
 
   const data = await response.json();
 
   if (!response.ok) {
-    throw new Error(data.detail || Object.values(data).flat().join(' '));
+    throw new Error(formatErrors(data));
   }
   return data;
 }
@@ -205,6 +231,32 @@ export async function decideResident(token, id, action) {
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.detail || 'Could not save the decision.');
+  }
+  return data;
+}
+
+export async function getProfile(token) {
+  const response = await fetch(`${API_URL}/profile/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load your profile.');
+  }
+  return response.json();
+}
+
+export async function updateProfile(token, profile) {
+  const response = await fetch(`${API_URL}/profile/`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify(profile),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatErrors(data));
   }
   return data;
 }

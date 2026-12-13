@@ -1,7 +1,7 @@
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import mixins, viewsets
+from rest_framework import generics, mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -10,7 +10,8 @@ from rest_framework.response import Response
 from .models import Issue, Comment, MeToo, Announcement, StatusChange, Profile
 from .serializers import (
     IssueSerializer, CommentSerializer, SocietyIssueSerializer,
-    AnnouncementSerializer, StatusChangeSerializer, ResidentSerializer,
+    AnnouncementSerializer, StatusChangeSerializer,
+    ResidentSerializer, ProfileSerializer,
 )
 
 
@@ -175,3 +176,12 @@ class ResidentViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
         return self._decide(request, 'rejected')
+
+
+class MyProfileView(generics.RetrieveUpdateAPIView):
+    serializer_class = ProfileSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def get_object(self):
+        return get_object_or_404(Profile, user=self.request.user)

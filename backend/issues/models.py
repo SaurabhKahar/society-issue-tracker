@@ -93,10 +93,24 @@ class Profile(models.Model):
         ('rejected', 'Rejected'),
     ]
 
+    RESIDENT_TYPES = [
+        ('owner', 'Owner'),
+        ('tenant', 'Tenant'),
+    ]
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile'
     )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+
+    full_name = models.CharField(max_length=100, blank=True, default='')
+    flat_number = models.CharField(max_length=30, blank=True, default='')
+    phone = models.CharField(max_length=15, blank=True, default='')
+    resident_type = models.CharField(
+        max_length=10, choices=RESIDENT_TYPES, blank=True, default=''
+    )
+    email = models.EmailField(blank=True, default='')
+
     decided_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True,
         on_delete=models.SET_NULL, related_name='decisions',

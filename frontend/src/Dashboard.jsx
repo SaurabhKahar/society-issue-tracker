@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { getIssues, createIssue, updateIssueStatus, getStats, withdrawIssue } from './api';
+import {
+  getIssues, createIssue, updateIssueStatus, getStats, withdrawIssue, getProfile,
+} from './api';
 import Comments from './Comments';
 import SocietyIssues from './SocietyIssues';
 import Announcements from './Announcements';
 import History from './History';
 import Residents from './Residents';
+import MyProfile from './MyProfile';
 
 const CATEGORIES = [
   ['water', 'Water'],
@@ -22,13 +25,19 @@ const STATUS_LABELS = {
   withdrawn: 'Withdrawn',
 };
 
+const PROFILE_FIELDS = ['full_name', 'flat_number', 'phone', 'resident_type', 'email'];
+
+function isProfileComplete(profile) {
+  return PROFILE_FIELDS.every((field) => profile[field]);
+}
+
 /* ---------- Help texts shown in the UI ---------- */
 const ROLE_HELP = {
   admin: [
     'See every resident\'s issue on the All issues tab',
     'Change an issue\'s status (Open, In Progress, Resolved)',
     'Click a statistics box to filter the list',
-    'Approve or reject new residents on the Residents tab',
+    'Approve or reject new residents and view their details on the Residents tab',
     'Comment on any issue and check its History',
     'Post announcements and end them when they are over',
   ],
@@ -38,6 +47,7 @@ const ROLE_HELP = {
     'Click Me too on other residents\' issues in Society issues',
     'Withdraw your issue while it is still Open (a reason is required)',
     'Comment with the admin and check History on your issues',
+    'Keep your details up to date on the My profile tab',
   ],
 };
 
@@ -53,7 +63,10 @@ const TAB_HINTS = {
     resident: 'Describe the problem and where it is. The admin will see it right away.',
   },
   residents: {
-    admin: 'New residents wait here. Check the username, then Approve or Reject. Nothing is deleted.',
+    admin: 'New residents wait here. Check their name, flat and phone, then Approve or Reject. Nothing is deleted.',
+  },
+  profile: {
+    resident: 'Only the society admin can see these details. Keep them up to date.',
   },
   past: {
     admin: 'Announcements that were ended or have expired. Read only.',
@@ -162,6 +175,7 @@ function Dashboard({ user, onLogout }) {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [tab, setTab] = useState('mine');
   const [showHelp, setShowHelp] = useState(false);
+  const [profileIncomplete, setProfileIncomplete] = useState(false);
 
   const role = user.is_staff ? 'admin' : 'resident';
 
@@ -177,6 +191,10 @@ function Dashboard({ user, onLogout }) {
       getStats(user.token)
         .then(setStats)
         .catch((err) => setError(err.message));
+    } else {
+      getProfile(user.token)
+        .then((p) => setProfileIncomplete(!isProfileComplete(p)))
+        .catch(() => {});
     }
   }, [user.token, user.is_staff]);
 
@@ -280,6 +298,12 @@ function Dashboard({ user, onLogout }) {
             >
               + Report issue
             </button>
+            <button
+              className={tab === 'profile' ? 'tab active' : 'tab'}
+              onClick={() => changeTab('profile')}
+            >
+              My profile
+            </button>
           </>
         )}
         {user.is_staff && (
@@ -299,6 +323,15 @@ function Dashboard({ user, onLogout }) {
       </div>
 
       <main className="container">
+        {!user.is_staff && profileIncomplete && tab !== 'profile' && (
+          <div className="banner-warn">
+            <span>Please complete your profile so the admin can verify you.</span>
+            <button className="btn-outline" onClick={() => changeTab('profile')}>
+              Complete profile
+            </button>
+          </div>
+        )}
+
         <div className="hint-bar">
           <span>ℹ️ {hint}</span>
           <button className="btn-link" onClick={() => setShowHelp(!showHelp)}>
@@ -379,6 +412,13 @@ function Dashboard({ user, onLogout }) {
         )}
 
         {!user.is_staff && tab === 'society' && <SocietyIssues token={user.token} />}
+
+        {!user.is_staff && tab === 'profile' && (
+          <MyProfile
+            token={user.token}
+            onSaved={(p) => setProfileIncomplete(!isProfileComplete(p))}
+          />
+        )}
 
         {user.is_staff && tab === 'residents' && <Residents token={user.token} />}
 

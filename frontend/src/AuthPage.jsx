@@ -2,15 +2,28 @@ import { useState } from 'react';
 import { authRequest } from './api';
 import LoginBackground from './LoginBackground';
 
+const EMPTY_DETAILS = {
+  full_name: '',
+  flat_number: '',
+  phone: '',
+  resident_type: '',
+  email: '',
+};
+
 function AuthPage({ onLogin }) {
   const [mode, setMode] = useState('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [details, setDetails] = useState(EMPTY_DETAILS);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
+
+  function setDetail(field, value) {
+    setDetails({ ...details, [field]: value });
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -21,17 +34,17 @@ function AuthPage({ onLogin }) {
     setLoading(true);
     setSlow(false);
 
-    // After 4 seconds, explain why it is taking long
     const slowTimer = setTimeout(() => setSlow(true), 4000);
 
     try {
-      const data = await authRequest(mode, username, password);
+      const data = await authRequest(mode, username, password, details);
       if (data.token) {
         onLogin(data);
       } else {
         setNotice(data.detail);
         setMode('login');
         setPassword('');
+        setDetails(EMPTY_DETAILS);
         setShowPassword(false);
       }
     } catch (err) {
@@ -55,11 +68,62 @@ function AuthPage({ onLogin }) {
         <h2>{mode === 'login' ? 'Log in' : 'Create an account'}</h2>
 
         <form onSubmit={handleSubmit}>
+          {mode === 'signup' && (
+            <>
+              <input
+                placeholder="Full name"
+                value={details.full_name}
+                onChange={(e) => setDetail('full_name', e.target.value)}
+                disabled={loading}
+                required
+              />
+              <input
+                placeholder="Flat number (e.g. B-204)"
+                value={details.flat_number}
+                onChange={(e) => setDetail('flat_number', e.target.value)}
+                disabled={loading}
+                required
+              />
+              <input
+                type="tel"
+                inputMode="numeric"
+                placeholder="Phone number (10 digits)"
+                value={details.phone}
+                onChange={(e) => setDetail('phone', e.target.value)}
+                disabled={loading}
+                required
+              />
+              <select
+                value={details.resident_type}
+                onChange={(e) => setDetail('resident_type', e.target.value)}
+                disabled={loading}
+                required
+              >
+                <option value="" disabled>Owner or Tenant?</option>
+                <option value="owner">Owner</option>
+                <option value="tenant">Tenant</option>
+              </select>
+              <input
+                type="email"
+                placeholder="Email address"
+                value={details.email}
+                onChange={(e) => setDetail('email', e.target.value)}
+                disabled={loading}
+                required
+              />
+              <p className="muted login-hint">
+                Choose a login username below: at least 4 characters, letters,
+                numbers, . _ - only, no spaces.
+              </p>
+            </>
+          )}
+
           <input
             placeholder="Username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             disabled={loading}
+            required
           />
 
           <div className="password-field">
@@ -69,6 +133,7 @@ function AuthPage({ onLogin }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={loading}
+              required
             />
             <button
               type="button"
@@ -111,8 +176,8 @@ function AuthPage({ onLogin }) {
         </p>
         {mode === 'signup' && (
           <p className="muted">
-            New accounts are checked by the society admin before you can log in.
-            Tip: include your flat in the username, for example B204-rahul.
+            Your details are used only by the society admin to verify residents.
+            The admin approves new accounts before you can log in.
           </p>
         )}
       </div>

@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
@@ -11,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
 from .models import Profile
+from .serializers import clean_flat_number, clean_full_name, clean_phone
 
 
 def auth_response(user):
@@ -24,12 +27,26 @@ def auth_response(user):
 
 class SignupSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
+    full_name = serializers.CharField(max_length=100)
+    flat_number = serializers.CharField(max_length=30)
+    phone = serializers.CharField(max_length=20)
+    resident_type = serializers.ChoiceField(choices=Profile.RESIDENT_TYPES)
+    email = serializers.EmailField()
 
     class Meta:
         model = User
-        fields = ['username', 'password']
+        fields = [
+            'username', 'password', 'full_name', 'flat_number',
+            'phone', 'resident_type', 'email',
+        ]
 
     def validate_username(self, value):
+        if len(value) < 4:
+            raise serializers.ValidationError('Username must be at least 4 characters.')
+        if not re.fullmatch(r'[A-Za-z0-9._-]+', value):
+            raise serializers.ValidationError(
+                'Use only letters, numbers, dot, underscore or dash. No spaces.'
+            )
         if User.objects.filter(username__iexact=value).exists():
             raise serializers.ValidationError('This username is already taken.')
         return value
@@ -38,10 +55,23 @@ class SignupSerializer(serializers.ModelSerializer):
         validate_password(value)
         return value
 
+    def validate_full_name(self, value):
+        return clean_full_name(value)
+
+    def validate_flat_number(self, value):
+        return clean_flat_number(value)
+
+    def validate_phone(self, value):
+        return clean_phone(value)
+
     def create(self, validated_data):
+        profile_data = {
+            key: validated_data.pop(key)
+            for key in ['full_name', 'flat_number', 'phone', 'resident_type', 'email']
+        }
         with transaction.atomic():
             user = User.objects.create_user(**validated_data)
-            Profile.objects.create(user=user)
+            Profile.objects.create(user=user, **profile_data)
         return user
 
 

@@ -1,6 +1,30 @@
+import re
+
 from django.utils import timezone
 from rest_framework import serializers
+
 from .models import Issue, Comment, Announcement, StatusChange, Profile
+
+
+def clean_phone(value):
+    value = re.sub(r'[\s-]', '', value)
+    if not re.fullmatch(r'\d{10}', value):
+        raise serializers.ValidationError('Enter a 10-digit phone number.')
+    return value
+
+
+def clean_full_name(value):
+    value = ' '.join(value.split())
+    if len(value) < 2:
+        raise serializers.ValidationError('Please enter your full name.')
+    return value
+
+
+def clean_flat_number(value):
+    value = ' '.join(value.split())
+    if not value:
+        raise serializers.ValidationError('Please enter your flat number.')
+    return value
 
 
 class IssueSerializer(serializers.ModelSerializer):
@@ -90,14 +114,54 @@ class StatusChangeSerializer(serializers.ModelSerializer):
         fields = ['id', 'changed_by', 'old_status', 'new_status', 'created_at']
 
 
+class ProfileSerializer(serializers.ModelSerializer):
+    """A resident's own profile (read and edit)."""
+    username = serializers.ReadOnlyField(source='user.username')
+
+    class Meta:
+        model = Profile
+        fields = [
+            'username', 'full_name', 'flat_number', 'phone',
+            'resident_type', 'email', 'status',
+        ]
+        read_only_fields = ['status']
+        extra_kwargs = {
+            'full_name': {'allow_blank': False},
+            'flat_number': {'allow_blank': False},
+            'phone': {'allow_blank': False},
+            'resident_type': {'allow_blank': False},
+            'email': {'allow_blank': False},
+        }
+
+    def validate_full_name(self, value):
+        return clean_full_name(value)
+
+    def validate_phone(self, value):
+        return clean_phone(value)
+
+    def validate_flat_number(self, value):
+        value = clean_flat_number(value)
+        current = self.instance.flat_number if self.instance else ''
+        if current and value.lower() != current.lower():
+            raise serializers.ValidationError(
+                'Your flat number cannot be changed here. Please ask the admin.'
+            )
+        return value
+
+
 class ResidentSerializer(serializers.ModelSerializer):
+    """What the admin sees about each resident."""
     username = serializers.ReadOnlyField(source='user.username')
     joined = serializers.ReadOnlyField(source='user.date_joined')
     decided_by = serializers.SerializerMethodField()
 
     class Meta:
         model = Profile
-        fields = ['id', 'username', 'status', 'joined', 'decided_by', 'decided_at']
+        fields = [
+            'id', 'username', 'full_name', 'flat_number', 'phone',
+            'resident_type', 'email', 'status',
+            'joined', 'decided_by', 'decided_at',
+        ]
 
     def get_decided_by(self, obj):
         return obj.decided_by.username if obj.decided_by else None
