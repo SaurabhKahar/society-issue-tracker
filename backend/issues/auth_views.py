@@ -6,6 +6,7 @@ from rest_framework.authtoken.views import ObtainAuthToken
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
+from rest_framework.throttling import ScopedRateThrottle
 
 
 def auth_response(user):
@@ -35,6 +36,8 @@ class SignupSerializer(serializers.ModelSerializer):
 class SignupView(generics.CreateAPIView):
     serializer_class = SignupSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -45,6 +48,8 @@ class SignupView(generics.CreateAPIView):
 
 class LoginView(ObtainAuthToken):
     renderer_classes = [JSONRenderer, BrowsableAPIRenderer]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
     def post(self, request, *args, **kwargs):
         serializer = self.serializer_class(
             data=request.data, context={'request': request}
