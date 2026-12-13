@@ -6,6 +6,9 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
+import secrets
+from django.db import transaction
+from rest_framework.authtoken.models import Token
 
 from .models import Issue, Comment, MeToo, Announcement, StatusChange, Profile
 from .serializers import (
@@ -150,12 +153,22 @@ class AnnouncementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewse
         return Response(self.get_serializer(announcement).data)
 
 
+TEMP_PASSWORD_CHARS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+
+def generate_temp_password():
+    # No look-alike characters (0/O, 1/l/I), so it is easy to read out loud
+    return ''.join(secrets.choice(TEMP_PASSWORD_CHARS) for _ in range(10))
+
+
 class ResidentViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = ResidentSerializer
     permission_classes = [IsAdminUser]
 
     def get_queryset(self):
-        queryset = Profile.objects.select_related('user', 'decided_by').order_by('-created_at')
+        queryset = Profile.objects.select_related(
+            'user', 'decided_by', 'password_reset_by'
+        ).order_by('-created_at')
         status_filter = self.request.query_params.get('status')
         if status_filter:
             queryset = queryset.filter(status=status_filter)
@@ -176,6 +189,28 @@ class ResidentViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
         return self._decide(request, 'rejected')
+
+    @action(detail=True, methods=['post'])
+    def reset_password(self, request, pk=None):
+        profile = self.get_object()
+        if profile.status != 'approved':
+            raise ValidationError('Only approved residents can have their password reset.')
+
+        temporary = generate_temp_password()
+        user = profile.user
+        with transaction.atomic():
+            user.set_password(temporary)
+            user.save()
+            Token.objects.filter(user=user).delete()
+            profile.must_change_password = True
+            profile.password_reset_at = timezone.now()
+            profile.password_reset_by = request.user
+            profile.save()
+
+        return Response({
+            'username': user.username,
+            'temporary_password': temporary,
+        })
 
 
 class MyProfileView(generics.RetrieveUpdateAPIView):

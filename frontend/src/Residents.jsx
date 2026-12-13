@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getResidents, decideResident } from './api';
+import { getResidents, decideResident, resetResidentPassword } from './api';
 
 const FILTERS = [
   ['pending', 'Pending'],
@@ -7,11 +7,11 @@ const FILTERS = [
   ['rejected', 'Rejected'],
 ];
 
-function Detail({ label, value }) {
+function Detail({ label, value, empty = 'Not provided' }) {
   return (
     <div className="detail-item">
       <span className="detail-label">{label}</span>
-      <span>{value || <em className="muted">Not provided</em>}</span>
+      <span>{value || <em className="muted">{empty}</em>}</span>
     </div>
   );
 }
@@ -23,6 +23,8 @@ function Residents({ token }) {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState(null);
+  const [temp, setTemp] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -43,6 +45,35 @@ function Residents({ token }) {
     }
   }
 
+  async function handleReset(resident) {
+    const name = resident.full_name || resident.username;
+    const ok = window.confirm(
+      `Reset the password for ${name}?\n\n` +
+      'Their current password stops working immediately and they are signed out ' +
+      'everywhere. You will get a temporary password to give them.'
+    );
+    if (!ok) return;
+
+    setError('');
+    setCopied(false);
+    try {
+      const result = await resetResidentPassword(token, resident.id);
+      setTemp({ ...result, name, phone: resident.phone });
+      setResidents(await getResidents(token, filter));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function copyTemp() {
+    try {
+      await navigator.clipboard.writeText(temp.temporary_password);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   const visible = residents.filter((r) =>
     `${r.username} ${r.full_name} ${r.flat_number}`
       .toLowerCase()
@@ -52,6 +83,26 @@ function Residents({ token }) {
   return (
     <section className="panel">
       <h2>Residents</h2>
+
+      {temp && (
+        <div className="temp-box">
+          <strong>Temporary password for {temp.name} ({temp.username})</strong>
+          <div className="temp-code">{temp.temporary_password}</div>
+          <p>
+            This is shown <strong>only once</strong>. Before sharing it, confirm
+            it is really the resident{temp.phone ? `, for example by calling ${temp.phone}` : ''}.
+            They will be asked to choose a new password when they log in.
+          </p>
+          <div className="resident-actions">
+            <button className="btn-outline" onClick={copyTemp}>
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button onClick={() => { setTemp(null); setCopied(false); }}>
+              I have noted it
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="filter-buttons">
         {FILTERS.map(([value, label]) => (
@@ -87,6 +138,9 @@ function Residents({ token }) {
               <strong>{r.full_name || r.username}</strong>
               {r.flat_number && <span className="tag">Flat {r.flat_number}</span>}
               {r.resident_type && <span className="tag">{r.resident_type}</span>}
+              {r.must_change_password && (
+                <span className="tag tag-warn">Temporary password pending</span>
+              )}
               <div className="muted">
                 Login: {r.username} · Signed up {new Date(r.joined).toLocaleDateString()}
                 {r.decided_by
@@ -101,6 +155,11 @@ function Residents({ token }) {
               >
                 {openId === r.id ? 'Hide details' : 'View details'}
               </button>
+              {r.status === 'approved' && (
+                <button className="btn-outline" onClick={() => handleReset(r)}>
+                  Reset password
+                </button>
+              )}
               {r.status !== 'approved' && (
                 <button className="btn-approve" onClick={() => handleDecision(r.id, 'approve')}>
                   Approve
@@ -129,6 +188,15 @@ function Residents({ token }) {
                   r.decided_at
                     ? `${r.status} by ${r.decided_by} on ${new Date(r.decided_at).toLocaleString()}`
                     : r.status
+                }
+              />
+              <Detail
+                label="Last password reset"
+                empty="Never"
+                value={
+                  r.password_reset_at
+                    ? `${new Date(r.password_reset_at).toLocaleString()} by ${r.password_reset_by || 'unknown'}`
+                    : ''
                 }
               />
             </div>

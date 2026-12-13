@@ -1164,3 +1164,44 @@ input:disabled {
   letter-spacing: 0.5px;
   color: var(--muted);
 }
+
+/* ---------- Password reset and change ---------- */
+.temp-box {
+  background: #fef9c3;
+  border-left: 4px solid #eab308;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+.temp-code {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  background: white;
+  border: 1px dashed #eab308;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 10px 0;
+  user-select: all;
+}
+
+.tag-warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+.check-row input {
+  width: auto;
+  margin: 0;
+}

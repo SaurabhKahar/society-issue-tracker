@@ -118,5 +118,12 @@ class Profile(models.Model):
     decided_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    must_change_password = models.BooleanField(default=False)
+    password_reset_at = models.DateTimeField(null=True, blank=True)
+    password_reset_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='password_resets',
+    )
+
     def __str__(self):
         return f'{self.user} - {self.status}'

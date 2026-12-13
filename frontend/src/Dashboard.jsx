@@ -8,6 +8,7 @@ import Announcements from './Announcements';
 import History from './History';
 import Residents from './Residents';
 import MyProfile from './MyProfile';
+import ChangePassword from './ChangePassword';
 
 const CATEGORIES = [
   ['water', 'Water'],
@@ -52,6 +53,10 @@ const ROLE_HELP = {
 };
 
 const TAB_HINTS = {
+  password: {
+    admin: 'Choose a strong password that you do not use anywhere else.',
+    resident: 'Choose a strong password that you do not use anywhere else.',
+  },
   mine: {
     admin: 'All issues reported in the society. Use the status dropdown in "Admin action" to update an issue.',
     resident: 'Issues you reported. You can withdraw an issue only while it is Open.',
@@ -159,7 +164,7 @@ function IssueCard({ issue, user, onStatusChange, onWithdraw }) {
 }
 
 /* ---------- Main screen ---------- */
-function Dashboard({ user, onLogout }) {
+function Dashboard({ user, onLogout, onUserUpdate }) {
   const [issues, setIssues] = useState([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -273,6 +278,9 @@ function Dashboard({ user, onLogout }) {
           <span className="user-chip">
             {user.username} · {user.is_staff ? 'Admin' : 'Resident'}
           </span>
+          <button className="btn-light" onClick={() => changeTab('password')}>
+            🔑 Password
+          </button>
           <button className="btn-light" onClick={onLogout}>Log out</button>
         </div>
       </nav>
@@ -421,7 +429,11 @@ function Dashboard({ user, onLogout }) {
         )}
 
         {user.is_staff && tab === 'residents' && <Residents token={user.token} />}
-
+        
+        {tab === 'password' && (
+          <ChangePassword token={user.token} onDone={onUserUpdate} />
+        )}
+        
         {showIssueList && (
           <section className="panel">
             <h2>{user.is_staff ? 'All issues' : 'My issues'}</h2>

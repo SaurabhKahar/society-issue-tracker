@@ -154,6 +154,7 @@ class ResidentSerializer(serializers.ModelSerializer):
     username = serializers.ReadOnlyField(source='user.username')
     joined = serializers.ReadOnlyField(source='user.date_joined')
     decided_by = serializers.SerializerMethodField()
+    password_reset_by = serializers.SerializerMethodField()
 
     class Meta:
         model = Profile
@@ -161,7 +162,11 @@ class ResidentSerializer(serializers.ModelSerializer):
             'id', 'username', 'full_name', 'flat_number', 'phone',
             'resident_type', 'email', 'status',
             'joined', 'decided_by', 'decided_at',
+            'must_change_password', 'password_reset_at', 'password_reset_by',
         ]
 
     def get_decided_by(self, obj):
         return obj.decided_by.username if obj.decided_by else None
+
+    def get_password_reset_by(self, obj):
+        return obj.password_reset_by.username if obj.password_reset_by else None

@@ -5,7 +5,7 @@ from issues.views import (
     IssueViewSet, CommentViewSet, AnnouncementViewSet,
     ResidentViewSet, MyProfileView,
 )
-from issues.auth_views import SignupView, LoginView
+from issues.auth_views import SignupView, LoginView, ChangePasswordView
 
 router = DefaultRouter()
 router.register('issues', IssueViewSet, basename='issue')
@@ -19,4 +19,5 @@ urlpatterns = [
     path('api/signup/', SignupView.as_view()),
     path('api/login/', LoginView.as_view()),
     path('api/profile/', MyProfileView.as_view()),
+    path('api/change-password/', ChangePasswordView.as_view()),
 ]

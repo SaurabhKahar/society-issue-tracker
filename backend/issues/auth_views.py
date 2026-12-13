@@ -2,15 +2,17 @@ import re
 
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import generics, serializers, status
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
-from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import AllowAny
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
 from .models import Profile
 from .serializers import clean_flat_number, clean_full_name, clean_phone
@@ -18,10 +20,12 @@ from .serializers import clean_flat_number, clean_full_name, clean_phone
 
 def auth_response(user):
     token, _ = Token.objects.get_or_create(user=user)
+    profile = getattr(user, 'profile', None)
     return {
         'token': token.key,
         'username': user.username,
         'is_staff': user.is_staff,
+        'must_change_password': bool(profile and profile.must_change_password),
     }
 
 
@@ -113,5 +117,44 @@ class LoginView(ObtainAuthToken):
             raise PermissionDenied(
                 'Your registration was not approved. Please contact the society admin.'
             )
+
+        return Response(auth_response(user))
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True)
+
+
+class ChangePasswordView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'auth'
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        current = serializer.validated_data['current_password']
+        new = serializer.validated_data['new_password']
+
+        if not user.check_password(current):
+            raise ValidationError({'current_password': 'Your current password is not correct.'})
+        if current == new:
+            raise ValidationError({'new_password': 'Choose a password different from the current one.'})
+        try:
+            validate_password(new, user)
+        except DjangoValidationError as error:
+            raise ValidationError({'new_password': list(error.messages)})
+
+        with transaction.atomic():
+            user.set_password(new)
+            user.save()
+            profile = getattr(user, 'profile', None)
+            if profile and profile.must_change_password:
+                profile.must_change_password = False
+                profile.save()
+            # End every old login; a fresh token is issued below
+            Token.objects.filter(user=user).delete()
 
         return Response(auth_response(user))

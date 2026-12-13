@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import AuthPage from './AuthPage';
 import Dashboard from './Dashboard';
+import ChangePassword from './ChangePassword';
 
 function App() {
   const [user, setUser] = useState(() => {
@@ -22,7 +23,18 @@ function App() {
     return <AuthPage onLogin={handleLogin} />;
   }
 
-  return <Dashboard user={user} onLogout={handleLogout} />;
+  if (user.must_change_password) {
+    return (
+      <ChangePassword
+        token={user.token}
+        forced
+        onDone={handleLogin}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  return <Dashboard user={user} onLogout={handleLogout} onUserUpdate={handleLogin} />;
 }
 
 export default App;

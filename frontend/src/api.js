@@ -260,3 +260,34 @@ export async function updateProfile(token, profile) {
   }
   return data;
 }
+
+export async function changePassword(token, currentPassword, newPassword) {
+  const response = await fetch(`${API_URL}/change-password/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatErrors(data));
+  }
+  return data;
+}
+
+export async function resetResidentPassword(token, id) {
+  const response = await fetch(`${API_URL}/residents/${id}/reset_password/`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatErrors(data));
+  }
+  return data;
+}
