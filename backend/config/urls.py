@@ -3,7 +3,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from issues.views import (
     IssueViewSet, CommentViewSet, AnnouncementViewSet,
-    ResidentViewSet, MyProfileView,
+    ResidentViewSet, MyProfileView, NotificationViewSet,
 )
 from issues.auth_views import SignupView, LoginView, ChangePasswordView
 
@@ -12,6 +12,7 @@ router.register('issues', IssueViewSet, basename='issue')
 router.register('comments', CommentViewSet, basename='comment')
 router.register('announcements', AnnouncementViewSet, basename='announcement')
 router.register('residents', ResidentViewSet, basename='resident')
+router.register('notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

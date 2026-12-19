@@ -307,3 +307,35 @@ export async function updateIssue(token, id, fields) {
   }
   return data;
 }
+
+export async function getNotifications(token) {
+  const response = await fetch(`${API_URL}/notifications/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load notifications.');
+  }
+  return response.json();
+}
+
+export async function markNotificationRead(token, id) {
+  const response = await fetch(`${API_URL}/notifications/${id}/read/`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not update the notification.');
+  }
+  return response.json();
+}
+
+export async function markAllNotificationsRead(token) {
+  const response = await fetch(`${API_URL}/notifications/read_all/`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not update the notifications.');
+  }
+  return response.json();
+}

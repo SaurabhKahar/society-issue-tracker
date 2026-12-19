@@ -10,6 +10,7 @@ import Residents from './Residents';
 import MyProfile from './MyProfile';
 import ChangePassword from './ChangePassword';
 import IssueControls from './IssueControls';
+import NotificationBell from './NotificationBell';
 import { formatDuration, ageLevel } from './timeUtils';
 
 const CATEGORIES = [
@@ -61,6 +62,7 @@ const ROLE_HELP = {
     'Reset a resident\'s password if they forget it',
     'Comment on any issue and check its History',
     'Post announcements and end them when they are over',
+    'Use the 🔔 bell to see new issues, comments and signups',
   ],
   resident: [
     'Report a new issue from the + Report issue tab',
@@ -69,6 +71,7 @@ const ROLE_HELP = {
     'Withdraw your issue while it is still Open (a reason is required)',
     'Comment with the admin and check History on your issues',
     'Keep your details up to date on the My profile tab',
+    'Use the 🔔 bell to see status changes, replies and announcements',
   ],
 };
 
@@ -125,7 +128,7 @@ function AgeChip({ issue }) {
 }
 
 /* ---------- One issue card ---------- */
-function IssueCard({ issue, user, onStatusChange, onUpdate, onWithdraw }) {
+function IssueCard({ issue, user, highlight, onStatusChange, onUpdate, onWithdraw }) {
   const [showComments, setShowComments] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -133,9 +136,10 @@ function IssueCard({ issue, user, onStatusChange, onUpdate, onWithdraw }) {
 
   return (
     <div
+      id={`issue-${issue.id}`}
       className={`issue ${issue.status === 'withdrawn' ? 'withdrawn' : ''} ${
         isUrgent ? 'urgent' : ''
-      }`}
+      } ${highlight ? 'focus' : ''}`}
     >
       <div className="issue-top">
         <strong>{issue.title}</strong>
@@ -232,6 +236,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const [tab, setTab] = useState('mine');
   const [showHelp, setShowHelp] = useState(false);
   const [profileIncomplete, setProfileIncomplete] = useState(false);
+  const [focusId, setFocusId] = useState(null);
 
   const role = user.is_staff ? 'admin' : 'resident';
 
@@ -254,10 +259,48 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     }
   }, [user.token, user.is_staff]);
 
+  // Scroll to the issue opened from a notification, highlight it for 3 seconds
+  useEffect(() => {
+    if (!focusId || tab !== 'mine' || loading) return undefined;
+    const element = document.getElementById(`issue-${focusId}`);
+    if (element) element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = setTimeout(() => setFocusId(null), 3000);
+    return () => clearTimeout(timer);
+  }, [focusId, tab, loading, issues]);
+
   function changeTab(newTab) {
     setError('');
     setSuccess('');
     setTab(newTab);
+  }
+
+  async function openNotification(notification) {
+    setError('');
+    setSuccess('');
+
+    if (notification.kind === 'signup' && user.is_staff) {
+      setTab('residents');
+      return;
+    }
+
+    if (notification.issue) {
+      setStatusFilter('all');
+      setCategoryFilter('all');
+      setPriorityFilter('all');
+      setSearch('');
+      try {
+        setIssues(await getIssues(user.token));
+      } catch (err) {
+        setError(err.message);
+      }
+      setTab('mine');
+      setFocusId(notification.issue);
+      return;
+    }
+
+    // Announcements: active ones are shown at the top of every tab
+    setTab('mine');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function handleStatusChange(id, newStatus) {
@@ -357,6 +400,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
           <span className="user-chip">
             {user.username} · {user.is_staff ? 'Admin' : 'Resident'}
           </span>
+          <NotificationBell token={user.token} onOpen={openNotification} />
           <button className="btn-light" onClick={() => changeTab('password')}>
             🔑 Password
           </button>
@@ -561,6 +605,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 key={issue.id}
                 issue={issue}
                 user={user}
+                highlight={focusId === issue.id}
                 onStatusChange={handleStatusChange}
                 onUpdate={handleIssueUpdate}
                 onWithdraw={handleWithdraw}

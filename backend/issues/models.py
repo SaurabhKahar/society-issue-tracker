@@ -135,3 +135,21 @@ class Profile(models.Model):
 
     def __str__(self):
         return f'{self.user} - {self.status}'
+
+
+
+
+class Notification(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications'
+    )
+    message = models.CharField(max_length=255)
+    kind = models.CharField(max_length=20, default='issue')
+    issue = models.ForeignKey(
+        Issue, null=True, blank=True, on_delete=models.CASCADE, related_name='notifications'
+    )
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']

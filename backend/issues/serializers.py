@@ -3,8 +3,7 @@ import re
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Issue, Comment, Announcement, StatusChange, Profile
-
+from .models import Issue, Comment, Announcement, StatusChange, Profile, Notification
 
 def clean_phone(value):
     value = re.sub(r'[\s-]', '', value)
@@ -188,3 +187,9 @@ class ResidentSerializer(serializers.ModelSerializer):
 
     def get_password_reset_by(self, obj):
         return obj.password_reset_by.username if obj.password_reset_by else None
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ['id', 'message', 'kind', 'issue', 'is_read', 'created_at']

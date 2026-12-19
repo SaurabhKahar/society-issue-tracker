@@ -1,20 +1,24 @@
+import secrets
+
+from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, mixins, viewsets
+from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
-import secrets
-from django.db import transaction
-from rest_framework.authtoken.models import Token
 
-from .models import Issue, Comment, MeToo, Announcement, StatusChange, Profile
+from .models import (
+    Issue, Comment, MeToo, Announcement, StatusChange, Profile, Notification,
+)
+from .notifications import STATUS_LABELS, approved_residents, notify, staff_users
 from .serializers import (
     IssueSerializer, CommentSerializer, SocietyIssueSerializer,
     AnnouncementSerializer, StatusChangeSerializer,
-    ResidentSerializer, ProfileSerializer,
+    ResidentSerializer, ProfileSerializer, NotificationSerializer,
 )
 
 
@@ -33,17 +37,39 @@ class IssueViewSet(viewsets.ModelViewSet):
         return queryset.order_by('-created_at')
 
     def perform_create(self, serializer):
-        serializer.save(reported_by=self.request.user)
+        issue = serializer.save(reported_by=self.request.user)
+        notify(
+            staff_users(),
+            f'New issue: "{issue.title}" ({issue.location}) from {self.request.user.username}.',
+            issue=issue,
+        )
 
     def perform_update(self, serializer):
         old_status = serializer.instance.status
+        old_assigned = serializer.instance.assigned_to
         issue = serializer.save()
+        actor = self.request.user
+
         if issue.status != old_status:
             StatusChange.objects.create(
                 issue=issue,
-                changed_by=self.request.user,
+                changed_by=actor,
                 old_status=old_status,
                 new_status=issue.status,
+            )
+            notify(
+                [issue.reported_by],
+                f'Your issue "{issue.title}" is now {STATUS_LABELS[issue.status]}.',
+                issue=issue,
+                skip=actor,
+            )
+
+        if issue.assigned_to and issue.assigned_to != old_assigned:
+            notify(
+                [issue.reported_by],
+                f'Your issue "{issue.title}" was assigned to {issue.assigned_to}.',
+                issue=issue,
+                skip=actor,
             )
 
     @action(detail=False, methods=['get'])
@@ -77,6 +103,11 @@ class IssueViewSet(viewsets.ModelViewSet):
             changed_by=request.user,
             old_status=old_status,
             new_status='withdrawn',
+        )
+        notify(
+            staff_users(),
+            f'{request.user.username} withdrew "{issue.title}".',
+            issue=issue,
         )
         return Response(self.get_serializer(issue).data)
 
@@ -130,7 +161,22 @@ class CommentViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.Ge
         return queryset
 
     def perform_create(self, serializer):
-        serializer.save(author=self.request.user)
+        user = self.request.user
+        comment = serializer.save(author=user)
+        issue = comment.issue
+        if user.is_staff:
+            notify(
+                [issue.reported_by],
+                f'The admin commented on your issue "{issue.title}".',
+                issue=issue,
+                skip=user,
+            )
+        else:
+            notify(
+                staff_users(),
+                f'{user.username} commented on "{issue.title}".',
+                issue=issue,
+            )
 
 
 class AnnouncementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
@@ -141,7 +187,12 @@ class AnnouncementViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewse
     def perform_create(self, serializer):
         if not self.request.user.is_staff:
             raise PermissionDenied('Only the admin can post announcements.')
-        serializer.save(created_by=self.request.user)
+        announcement = serializer.save(created_by=self.request.user)
+        notify(
+            approved_residents(),
+            f'New announcement: {announcement.title}',
+            kind='announcement',
+        )
 
     @action(detail=True, methods=['post'])
     def end(self, request, pk=None):
@@ -223,3 +274,29 @@ class MyProfileView(generics.RetrieveUpdateAPIView):
 
     def get_object(self):
         return get_object_or_404(Profile, user=self.request.user)
+
+
+class NotificationViewSet(viewsets.GenericViewSet):
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Notification.objects.filter(user=self.request.user)
+
+    def list(self, request):
+        queryset = self.get_queryset()
+        unread = queryset.filter(is_read=False).count()
+        items = NotificationSerializer(queryset[:30], many=True).data
+        return Response({'unread': unread, 'items': items})
+
+    @action(detail=True, methods=['post'])
+    def read(self, request, pk=None):
+        notification = self.get_object()
+        notification.is_read = True
+        notification.save()
+        return Response({'id': notification.id, 'is_read': True})
+
+    @action(detail=False, methods=['post'])
+    def read_all(self, request):
+        self.get_queryset().filter(is_read=False).update(is_read=True)
+        return Response({'unread': 0})

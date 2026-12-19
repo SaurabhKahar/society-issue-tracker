@@ -1316,3 +1316,92 @@ input:disabled {
     grid-column: 1 / -1;
   }
 }
+
+/* ---------- Notification bell ---------- */
+.bell {
+  position: relative;
+}
+
+.bell-btn {
+  position: relative;
+  padding: 6px 12px;
+}
+
+.bell-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.bell-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  width: min(340px, 85vw);
+  max-height: 420px;
+  overflow-y: auto;
+  background: white;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.2);
+}
+
+.bell-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bell-empty {
+  padding: 14px;
+  margin: 0;
+}
+
+.bell-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 0;
+  background: white;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.bell-item.unread {
+  background: #eef2ff;
+  font-weight: 600;
+}
+
+.bell-item small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.bell-item:hover:not(:disabled) {
+  background: #e0e7ff;
+  transform: none;
+  box-shadow: none;
+}
+
+.issue.focus {
+  box-shadow: 0 0 0 3px #818cf8;
+}

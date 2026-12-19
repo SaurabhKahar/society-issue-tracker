@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from .models import Profile
 from .serializers import clean_flat_number, clean_full_name, clean_phone
+from .notifications import notify, staff_users
 
 
 def auth_response(user):
@@ -76,6 +77,12 @@ class SignupSerializer(serializers.ModelSerializer):
         with transaction.atomic():
             user = User.objects.create_user(**validated_data)
             Profile.objects.create(user=user, **profile_data)
+            notify(
+                staff_users(),
+                f'New resident waiting for approval: {profile_data["full_name"]} '
+                f'(flat {profile_data["flat_number"]}).',
+                kind='signup',
+            )
         return user
 
 
