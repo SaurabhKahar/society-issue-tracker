@@ -339,3 +339,101 @@ export async function markAllNotificationsRead(token) {
   }
   return response.json();
 }
+
+function formatLabelled(data, labels) {
+  if (data.detail) return data.detail;
+  if (Array.isArray(data)) return data.join(' ');
+  return Object.entries(data)
+    .map(([key, value]) => {
+      const text = [].concat(value).join(' ');
+      return labels[key] ? `${labels[key]}: ${text}` : text;
+    })
+    .join(' ');
+}
+
+const POLL_LABELS = { question: 'Question', options: 'Options', closes_at: 'Closing time' };
+const CONTACT_LABELS = { name: 'Name', category: 'Category', phone: 'Phone', note: 'Note' };
+
+export async function getPolls(token) {
+  const response = await fetch(`${API_URL}/polls/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load polls.');
+  }
+  return response.json();
+}
+
+export async function createPoll(token, poll) {
+  const response = await fetch(`${API_URL}/polls/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${token}` },
+    body: JSON.stringify(poll),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatLabelled(data, POLL_LABELS));
+  }
+  return data;
+}
+
+export async function votePoll(token, id, option) {
+  const response = await fetch(`${API_URL}/polls/${id}/vote/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${token}` },
+    body: JSON.stringify({ option }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatLabelled(data, POLL_LABELS));
+  }
+  return data;
+}
+
+export async function endPoll(token, id) {
+  const response = await fetch(`${API_URL}/polls/${id}/end/`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${token}` },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatLabelled(data, POLL_LABELS));
+  }
+  return data;
+}
+
+export async function getContacts(token) {
+  const response = await fetch(`${API_URL}/contacts/`, {
+    headers: { Authorization: `Token ${token}` },
+  });
+  if (!response.ok) {
+    throw new Error('Could not load the directory.');
+  }
+  return response.json();
+}
+
+export async function createContact(token, contact) {
+  const response = await fetch(`${API_URL}/contacts/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${token}` },
+    body: JSON.stringify(contact),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatLabelled(data, CONTACT_LABELS));
+  }
+  return data;
+}
+
+export async function updateContact(token, id, fields) {
+  const response = await fetch(`${API_URL}/contacts/${id}/`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${token}` },
+    body: JSON.stringify(fields),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatLabelled(data, CONTACT_LABELS));
+  }
+  return data;
+}

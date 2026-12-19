@@ -2,8 +2,10 @@ import re
 
 from django.utils import timezone
 from rest_framework import serializers
-
-from .models import Issue, Comment, Announcement, StatusChange, Profile, Notification
+from collections import Counter
+from .models import (
+    Issue, Comment, Announcement, StatusChange, Profile, Notification, Poll, Contact,
+)
 
 def clean_phone(value):
     value = re.sub(r'[\s-]', '', value)
@@ -193,3 +195,102 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = ['id', 'message', 'kind', 'issue', 'is_read', 'created_at']
+
+
+
+class PollSerializer(serializers.ModelSerializer):
+    created_by = serializers.ReadOnlyField(source='created_by.username')
+    status = serializers.SerializerMethodField()
+    options = serializers.SerializerMethodField()
+    my_vote = serializers.SerializerMethodField()
+    show_results = serializers.SerializerMethodField()
+    total_votes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Poll
+        fields = [
+            'id', 'question', 'closes_at', 'status', 'options', 'my_vote',
+            'show_results', 'total_votes', 'created_by', 'created_at', 'ended_at',
+        ]
+
+    def _user(self):
+        return self.context['request'].user
+
+    def get_status(self, obj):
+        if not obj.is_active:
+            return 'ended'
+        if obj.closes_at and obj.closes_at < timezone.now():
+            return 'closed'
+        return 'active'
+
+    def get_my_vote(self, obj):
+        for vote in obj.votes.all():
+            if vote.user_id == self._user().id:
+                return vote.option_id
+        return None
+
+    def get_show_results(self, obj):
+        return (
+            self._user().is_staff
+            or self.get_my_vote(obj) is not None
+            or self.get_status(obj) != 'active'
+        )
+
+    def get_options(self, obj):
+        show = self.get_show_results(obj)
+        counts = Counter(vote.option_id for vote in obj.votes.all())
+        return [
+            {'id': o.id, 'text': o.text, 'votes': counts.get(o.id, 0) if show else None}
+            for o in obj.options.all()
+        ]
+
+    def get_total_votes(self, obj):
+        return len(obj.votes.all()) if self.get_show_results(obj) else None
+
+
+class PollCreateSerializer(serializers.Serializer):
+    question = serializers.CharField(max_length=250)
+    closes_at = serializers.DateTimeField(required=False, allow_null=True)
+    options = serializers.ListField(
+        child=serializers.CharField(max_length=150), min_length=2, max_length=6
+    )
+
+    def validate_question(self, value):
+        value = ' '.join(value.split())
+        if len(value) < 5:
+            raise serializers.ValidationError('Please write a clear question.')
+        return value
+
+    def validate_options(self, value):
+        cleaned = [' '.join(o.split()) for o in value]
+        cleaned = [o for o in cleaned if o]
+        if len(cleaned) < 2:
+            raise serializers.ValidationError('Give at least 2 options.')
+        if len({o.lower() for o in cleaned}) != len(cleaned):
+            raise serializers.ValidationError('The options must all be different.')
+        return cleaned
+
+    def validate_closes_at(self, value):
+        if value and value <= timezone.now():
+            raise serializers.ValidationError('The closing time must be in the future.')
+        return value
+
+
+class ContactSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Contact
+        fields = ['id', 'name', 'category', 'phone', 'note', 'is_active']
+
+    def validate_name(self, value):
+        value = ' '.join(value.split())
+        if len(value) < 2:
+            raise serializers.ValidationError('Please enter a name.')
+        return value
+
+    def validate_phone(self, value):
+        value = ' '.join(value.split())
+        if not re.fullmatch(r'[0-9+\- ]{3,20}', value):
+            raise serializers.ValidationError(
+                'Enter a valid number (digits, + and - only).'
+            )
+        return value

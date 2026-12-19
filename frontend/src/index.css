@@ -1405,3 +1405,138 @@ input:disabled {
 .issue.focus {
   box-shadow: 0 0 0 3px #818cf8;
 }
+
+/* ---------- Polls ---------- */
+.poll {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.poll.past {
+  background: #f8fafc;
+  opacity: 0.9;
+}
+
+.poll-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.poll-body {
+  margin: 12px 0;
+}
+
+.poll-section {
+  margin: 20px 0 10px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.poll-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.poll-option input {
+  width: auto;
+  margin: 0;
+}
+
+.poll-option.chosen {
+  border-color: var(--primary);
+  background: #eef2ff;
+}
+
+.poll-row {
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+
+.poll-row-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.poll-bar {
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.poll-bar > div {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.poll-bar > div.mine {
+  background: #16a34a;
+}
+
+.your-vote {
+  color: #15803d;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Directory ---------- */
+.dir-group h3 {
+  margin: 18px 0 8px;
+  font-size: 15px;
+}
+
+.contact {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 8px;
+}
+
+.contact.hidden {
+  opacity: 0.6;
+  background: #f8fafc;
+  border-style: dashed;
+}
+
+.contact-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.call-link {
+  display: inline-block;
+  background: #dcfce7;
+  color: #15803d;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}

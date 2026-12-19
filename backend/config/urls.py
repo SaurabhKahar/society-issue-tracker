@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from issues.views import (
     IssueViewSet, CommentViewSet, AnnouncementViewSet,
     ResidentViewSet, MyProfileView, NotificationViewSet,
+    PollViewSet, ContactViewSet,
 )
 from issues.auth_views import SignupView, LoginView, ChangePasswordView
 
@@ -13,6 +14,8 @@ router.register('comments', CommentViewSet, basename='comment')
 router.register('announcements', AnnouncementViewSet, basename='announcement')
 router.register('residents', ResidentViewSet, basename='resident')
 router.register('notifications', NotificationViewSet, basename='notification')
+router.register('polls', PollViewSet, basename='poll')
+router.register('contacts', ContactViewSet, basename='contact')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

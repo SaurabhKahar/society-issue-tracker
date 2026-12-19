@@ -153,3 +153,62 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+
+
+class Poll(models.Model):
+    question = models.CharField(max_length=250)
+    closes_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.question
+
+
+class PollOption(models.Model):
+    poll = models.ForeignKey(Poll, on_delete=models.CASCADE, related_name='options')
+    text = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ['id']
+
+
+class Vote(models.Model):
+    poll = models.ForeignKey(Poll, on_delete=models.CASCADE, related_name='votes')
+    option = models.ForeignKey(PollOption, on_delete=models.CASCADE, related_name='votes')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('poll', 'user')
+
+
+class Contact(models.Model):
+    CATEGORY_CHOICES = [
+        ('emergency', 'Emergency'),
+        ('security', 'Security'),
+        ('lift', 'Lift service'),
+        ('plumber', 'Plumber'),
+        ('electrician', 'Electrician'),
+        ('cleaning', 'Cleaning'),
+        ('other', 'Other'),
+    ]
+
+    name = models.CharField(max_length=100)
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='other')
+    phone = models.CharField(max_length=20)
+    note = models.CharField(max_length=200, blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name

@@ -11,6 +11,8 @@ import MyProfile from './MyProfile';
 import ChangePassword from './ChangePassword';
 import IssueControls from './IssueControls';
 import NotificationBell from './NotificationBell';
+import Polls from './Polls';
+import Directory from './Directory';
 import { formatDuration, ageLevel } from './timeUtils';
 
 const CATEGORIES = [
@@ -62,6 +64,8 @@ const ROLE_HELP = {
     'Reset a resident\'s password if they forget it',
     'Comment on any issue and check its History',
     'Post announcements and end them when they are over',
+    'Create polls and watch the results on the Polls tab',
+    'Keep the emergency and vendor numbers up to date on the Directory tab',
     'Use the 🔔 bell to see new issues, comments and signups',
   ],
   resident: [
@@ -70,8 +74,10 @@ const ROLE_HELP = {
     'Click Me too on other residents\' issues in Society issues',
     'Withdraw your issue while it is still Open (a reason is required)',
     'Comment with the admin and check History on your issues',
+    'Vote once in each poll on the Polls tab',
+    'Find emergency and vendor numbers on the Directory tab',
     'Keep your details up to date on the My profile tab',
-    'Use the 🔔 bell to see status changes, replies and announcements',
+    'Use the 🔔 bell to see status changes, replies, polls and announcements',
   ],
 };
 
@@ -95,6 +101,14 @@ const TAB_HINTS = {
   },
   profile: {
     resident: 'Only the society admin can see these details. Keep them up to date.',
+  },
+  polls: {
+    admin: 'Create a poll and watch the results. Votes are never shown by name.',
+    resident: 'Vote once per poll. You see the results after you vote.',
+  },
+  directory: {
+    admin: 'Keep numbers up to date. Hidden contacts disappear for residents but are not deleted.',
+    resident: 'Tap a number to call from your phone.',
   },
   past: {
     admin: 'Announcements that were ended or have expired. Read only.',
@@ -283,6 +297,11 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
       return;
     }
 
+    if (notification.kind === 'poll') {
+      setTab('polls');
+      return;
+    }
+
     if (notification.issue) {
       setStatusFilter('all');
       setCategoryFilter('all');
@@ -446,6 +465,18 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
           </button>
         )}
         <button
+          className={tab === 'polls' ? 'tab active' : 'tab'}
+          onClick={() => changeTab('polls')}
+        >
+          Polls
+        </button>
+        <button
+          className={tab === 'directory' ? 'tab active' : 'tab'}
+          onClick={() => changeTab('directory')}
+        >
+          Directory
+        </button>
+        <button
           className={tab === 'past' ? 'tab active' : 'tab'}
           onClick={() => changeTab('past')}
         >
@@ -552,6 +583,10 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         )}
 
         {user.is_staff && tab === 'residents' && <Residents token={user.token} />}
+
+        {tab === 'polls' && <Polls token={user.token} isStaff={user.is_staff} />}
+
+        {tab === 'directory' && <Directory token={user.token} isStaff={user.is_staff} />}
 
         {tab === 'password' && (
           <ChangePassword token={user.token} onDone={onUserUpdate} />

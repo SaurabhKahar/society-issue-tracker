@@ -1,6 +1,6 @@
 import secrets
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -10,15 +10,16 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
-
 from .models import (
     Issue, Comment, MeToo, Announcement, StatusChange, Profile, Notification,
+    Poll, PollOption, Vote, Contact,
 )
 from .notifications import STATUS_LABELS, approved_residents, notify, staff_users
 from .serializers import (
     IssueSerializer, CommentSerializer, SocietyIssueSerializer,
     AnnouncementSerializer, StatusChangeSerializer,
     ResidentSerializer, ProfileSerializer, NotificationSerializer,
+    PollSerializer, PollCreateSerializer, ContactSerializer,
 )
 
 
@@ -300,3 +301,95 @@ class NotificationViewSet(viewsets.GenericViewSet):
     def read_all(self, request):
         self.get_queryset().filter(is_read=False).update(is_read=True)
         return Response({'unread': 0})
+
+
+
+class PollViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    serializer_class = PollSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Poll.objects.select_related('created_by').prefetch_related('options', 'votes')
+
+    def create(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise PermissionDenied('Only the admin can create polls.')
+        form = PollCreateSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+        with transaction.atomic():
+            poll = Poll.objects.create(
+                question=data['question'],
+                closes_at=data.get('closes_at'),
+                created_by=request.user,
+            )
+            PollOption.objects.bulk_create(
+                [PollOption(poll=poll, text=text) for text in data['options']]
+            )
+        notify(approved_residents(), f'New poll: {poll.question}', kind='poll')
+        poll = self.get_queryset().get(pk=poll.pk)
+        return Response(self.get_serializer(poll).data, status=201)
+
+    @action(detail=True, methods=['post'])
+    def vote(self, request, pk=None):
+        poll = self.get_object()
+        if request.user.is_staff:
+            raise PermissionDenied('Only residents can vote.')
+        if self.get_serializer(poll).get_status(poll) != 'active':
+            raise ValidationError('This poll is closed.')
+        try:
+            option_id = int(request.data.get('option'))
+        except (TypeError, ValueError):
+            raise ValidationError('Please choose an option.')
+        option = poll.options.filter(pk=option_id).first()
+        if option is None:
+            raise ValidationError('That option does not belong to this poll.')
+        if Vote.objects.filter(poll=poll, user=request.user).exists():
+            raise ValidationError('You have already voted in this poll.')
+        try:
+            with transaction.atomic():
+                Vote.objects.create(poll=poll, option=option, user=request.user)
+        except IntegrityError:
+            raise ValidationError('You have already voted in this poll.')
+        poll = self.get_queryset().get(pk=poll.pk)
+        return Response(self.get_serializer(poll).data)
+
+    @action(detail=True, methods=['post'])
+    def end(self, request, pk=None):
+        if not request.user.is_staff:
+            raise PermissionDenied('Only the admin can end a poll.')
+        poll = self.get_object()
+        if not poll.is_active:
+            raise ValidationError('This poll has already ended.')
+        poll.is_active = False
+        poll.ended_at = timezone.now()
+        poll.save()
+        poll = self.get_queryset().get(pk=poll.pk)
+        return Response(self.get_serializer(poll).data)
+
+
+class ContactViewSet(
+    mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    serializer_class = ContactSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_queryset(self):
+        queryset = Contact.objects.all()
+        if not self.request.user.is_staff:
+            queryset = queryset.filter(is_active=True)
+        return queryset
+
+    def _admin_only(self):
+        if not self.request.user.is_staff:
+            raise PermissionDenied('Only the admin can change the directory.')
+
+    def perform_create(self, serializer):
+        self._admin_only()
+        serializer.save()
+
+    def perform_update(self, serializer):
+        self._admin_only()
+        serializer.save()
