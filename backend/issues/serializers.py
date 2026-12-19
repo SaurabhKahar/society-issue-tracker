@@ -30,13 +30,15 @@ def clean_flat_number(value):
 class IssueSerializer(serializers.ModelSerializer):
     reported_by = serializers.ReadOnlyField(source='reported_by.username')
     me_too_count = serializers.SerializerMethodField()
+    resolved_at = serializers.SerializerMethodField()
 
     class Meta:
         model = Issue
         fields = [
             'id', 'title', 'description', 'category', 'location',
-            'status', 'withdraw_reason', 'me_too_count',
-            'reported_by', 'created_at', 'updated_at',
+            'status', 'priority', 'assigned_to', 'withdraw_reason',
+            'me_too_count', 'reported_by', 'created_at', 'updated_at',
+            'resolved_at',
         ]
         read_only_fields = ['withdraw_reason']
 
@@ -48,8 +50,24 @@ class IssueSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Only the resident can withdraw an issue.')
         return value
 
+    def validate_priority(self, value):
+        if not self.context['request'].user.is_staff:
+            raise serializers.ValidationError('Only the admin can set the priority.')
+        return value
+
+    def validate_assigned_to(self, value):
+        if not self.context['request'].user.is_staff:
+            raise serializers.ValidationError('Only the admin can assign an issue.')
+        return ' '.join(value.split())
+
     def get_me_too_count(self, obj):
         return obj.me_toos.count()
+
+    def get_resolved_at(self, obj):
+        if obj.status != 'resolved':
+            return None
+        times = [c.created_at for c in obj.status_changes.all() if c.new_status == 'resolved']
+        return max(times) if times else None
 
 
 class CommentSerializer(serializers.ModelSerializer):

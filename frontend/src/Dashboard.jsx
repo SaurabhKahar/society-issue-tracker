@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  getIssues, createIssue, updateIssueStatus, getStats, withdrawIssue, getProfile,
+  getIssues, createIssue, updateIssueStatus, updateIssue, getStats, withdrawIssue, getProfile,
 } from './api';
 import Comments from './Comments';
 import SocietyIssues from './SocietyIssues';
@@ -9,6 +9,8 @@ import History from './History';
 import Residents from './Residents';
 import MyProfile from './MyProfile';
 import ChangePassword from './ChangePassword';
+import IssueControls from './IssueControls';
+import { formatDuration, ageLevel } from './timeUtils';
 
 const CATEGORIES = [
   ['water', 'Water'],
@@ -26,6 +28,21 @@ const STATUS_LABELS = {
   withdrawn: 'Withdrawn',
 };
 
+const PRIORITY_LABELS = {
+  low: 'Low',
+  medium: 'Medium',
+  urgent: 'Urgent',
+};
+
+const SORT_OPTIONS = {
+  newest: 'Newest first',
+  oldest: 'Waiting longest first',
+  priority: 'Urgent first',
+};
+
+const PRIORITY_RANK = { urgent: 0, medium: 1, low: 2 };
+const ACTIVE_STATUSES = ['open', 'in_progress'];
+
 const PROFILE_FIELDS = ['full_name', 'flat_number', 'phone', 'resident_type', 'email'];
 
 function isProfileComplete(profile) {
@@ -36,15 +53,18 @@ function isProfileComplete(profile) {
 const ROLE_HELP = {
   admin: [
     'See every resident\'s issue on the All issues tab',
-    'Change an issue\'s status (Open, In Progress, Resolved)',
+    'See how long each issue has been waiting (green, amber, red)',
+    'Change status, set a priority and assign an issue to a vendor or staff member',
+    'Sort by newest, longest waiting or urgent first',
     'Click a statistics box to filter the list',
     'Approve or reject new residents and view their details on the Residents tab',
+    'Reset a resident\'s password if they forget it',
     'Comment on any issue and check its History',
     'Post announcements and end them when they are over',
   ],
   resident: [
     'Report a new issue from the + Report issue tab',
-    'Track your own issues and their status on My issues',
+    'Track your own issues, how long they have waited and who they are assigned to',
     'Click Me too on other residents\' issues in Society issues',
     'Withdraw your issue while it is still Open (a reason is required)',
     'Comment with the admin and check History on your issues',
@@ -58,7 +78,7 @@ const TAB_HINTS = {
     resident: 'Choose a strong password that you do not use anywhere else.',
   },
   mine: {
-    admin: 'All issues reported in the society. Use the status dropdown in "Admin action" to update an issue.',
+    admin: 'All issues in the society. The coloured timer shows how long an issue has been waiting.',
     resident: 'Issues you reported. You can withdraw an issue only while it is Open.',
   },
   society: {
@@ -79,21 +99,58 @@ const TAB_HINTS = {
   },
 };
 
+/* ---------- How long an issue has been waiting, or took to fix ---------- */
+function AgeChip({ issue }) {
+  const created = new Date(issue.created_at).getTime();
+
+  if (ACTIVE_STATUSES.includes(issue.status)) {
+    const ms = Date.now() - created;
+    return (
+      <span className={`age age-${ageLevel(ms)}`} title="Time since it was reported">
+        ⏱ Waiting {formatDuration(ms)}
+      </span>
+    );
+  }
+
+  if (issue.status === 'resolved' && issue.resolved_at) {
+    const ms = new Date(issue.resolved_at).getTime() - created;
+    return (
+      <span className="age age-done" title="Time from report to resolved">
+        ✅ Resolved in {formatDuration(ms)}
+      </span>
+    );
+  }
+
+  return null;
+}
+
 /* ---------- One issue card ---------- */
-function IssueCard({ issue, user, onStatusChange, onWithdraw }) {
+function IssueCard({ issue, user, onStatusChange, onUpdate, onWithdraw }) {
   const [showComments, setShowComments] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
+  const isUrgent = issue.priority === 'urgent' && ACTIVE_STATUSES.includes(issue.status);
+
   return (
-    <div className={`issue ${issue.status === 'withdrawn' ? 'withdrawn' : ''}`}>
+    <div
+      className={`issue ${issue.status === 'withdrawn' ? 'withdrawn' : ''} ${
+        isUrgent ? 'urgent' : ''
+      }`}
+    >
       <div className="issue-top">
         <strong>{issue.title}</strong>
-        <span className={`badge ${issue.status}`}>{STATUS_LABELS[issue.status]}</span>
+        <div className="badges">
+          {issue.priority === 'urgent' && <span className="prio urgent">🔥 Urgent</span>}
+          {issue.priority === 'low' && <span className="prio low">Low</span>}
+          <span className={`badge ${issue.status}`}>{STATUS_LABELS[issue.status]}</span>
+        </div>
       </div>
 
       <div className="issue-meta">
         <span className="tag">{issue.category}</span>
         {issue.location && <span className="tag">📍 {issue.location}</span>}
+        {issue.assigned_to && <span className="tag tag-assigned">👷 {issue.assigned_to}</span>}
+        <AgeChip issue={issue} />
       </div>
 
       <p className="issue-desc">{issue.description}</p>
@@ -114,20 +171,12 @@ function IssueCard({ issue, user, onStatusChange, onWithdraw }) {
           <>
             <span className="role-tag admin">Admin action</span>
             {issue.status !== 'withdrawn' ? (
-              <label className="action-field">
-                Change status:
-                <select
-                  className="status-select"
-                  value={issue.status}
-                  onChange={(e) => onStatusChange(issue.id, e.target.value)}
-                >
-                  {Object.entries(STATUS_LABELS)
-                    .filter(([value]) => value !== 'withdrawn')
-                    .map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
-                    ))}
-                </select>
-              </label>
+              <IssueControls
+                issue={issue}
+                statusLabels={STATUS_LABELS}
+                onStatusChange={onStatusChange}
+                onUpdate={onUpdate}
+              />
             ) : (
               <span className="muted">No action possible. Withdrawn by the resident.</span>
             )}
@@ -178,6 +227,8 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
   const [tab, setTab] = useState('mine');
   const [showHelp, setShowHelp] = useState(false);
   const [profileIncomplete, setProfileIncomplete] = useState(false);
@@ -215,6 +266,16 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
       await updateIssueStatus(user.token, id, newStatus);
       setIssues(await getIssues(user.token));
       setStats(await getStats(user.token));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleIssueUpdate(id, fields) {
+    setError('');
+    try {
+      await updateIssue(user.token, id, fields);
+      setIssues(await getIssues(user.token));
     } catch (err) {
       setError(err.message);
     }
@@ -258,14 +319,32 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     }
   }
 
-  const filteredIssues = issues.filter((issue) => {
-    const matchesSearch = `${issue.title} ${issue.location}`
-      .toLowerCase()
-      .includes(search.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || issue.status === statusFilter;
-    const matchesCategory = categoryFilter === 'all' || issue.category === categoryFilter;
-    return matchesSearch && matchesStatus && matchesCategory;
-  });
+  const byDate = (a, b) => new Date(a.created_at) - new Date(b.created_at);
+
+  const filteredIssues = issues
+    .filter((issue) => {
+      const matchesSearch = `${issue.title} ${issue.location} ${issue.assigned_to}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+      const matchesStatus = statusFilter === 'all' || issue.status === statusFilter;
+      const matchesCategory = categoryFilter === 'all' || issue.category === categoryFilter;
+      const matchesPriority = priorityFilter === 'all' || issue.priority === priorityFilter;
+      return matchesSearch && matchesStatus && matchesCategory && matchesPriority;
+    })
+    .sort((a, b) => {
+      // Newest first is plain date order, so cards never jump around
+      if (sortBy === 'newest') return -byDate(a, b);
+
+      // The other two put active issues first, then order inside that group
+      const aActive = ACTIVE_STATUSES.includes(a.status) ? 0 : 1;
+      const bActive = ACTIVE_STATUSES.includes(b.status) ? 0 : 1;
+      if (aActive !== bActive) return aActive - bActive;
+
+      if (sortBy === 'priority' && a.priority !== b.priority) {
+        return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+      }
+      return byDate(a, b); // oldest (waiting longest) first
+    });
 
   const showIssueList = tab === 'mine';
   const hint = TAB_HINTS[tab] && TAB_HINTS[tab][role];
@@ -429,18 +508,18 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         )}
 
         {user.is_staff && tab === 'residents' && <Residents token={user.token} />}
-        
+
         {tab === 'password' && (
           <ChangePassword token={user.token} onDone={onUserUpdate} />
         )}
-        
+
         {showIssueList && (
           <section className="panel">
             <h2>{user.is_staff ? 'All issues' : 'My issues'}</h2>
 
             <div className="filters">
               <input
-                placeholder="Search by title or location..."
+                placeholder="Search by title, location or assignee..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -450,10 +529,21 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
+              <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
+                <option value="all">All priorities</option>
+                {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
               <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
                 <option value="all">All categories</option>
                 {CATEGORIES.map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                {Object.entries(SORT_OPTIONS).map(([value, label]) => (
+                  <option key={value} value={value}>Sort: {label}</option>
                 ))}
               </select>
             </div>
@@ -472,6 +562,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                 issue={issue}
                 user={user}
                 onStatusChange={handleStatusChange}
+                onUpdate={handleIssueUpdate}
                 onWithdraw={handleWithdraw}
               />
             ))}

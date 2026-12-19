@@ -25,9 +25,12 @@ class IssueViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff:
-            return Issue.objects.all().order_by('-created_at')
-        return Issue.objects.filter(reported_by=user).order_by('-created_at')
+        queryset = Issue.objects.all()
+        if self.action != 'stats':
+            queryset = queryset.prefetch_related('status_changes', 'me_toos')
+        if not user.is_staff:
+            queryset = queryset.filter(reported_by=user)
+        return queryset.order_by('-created_at')
 
     def perform_create(self, serializer):
         serializer.save(reported_by=self.request.user)

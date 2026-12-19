@@ -291,3 +291,19 @@ export async function resetResidentPassword(token, id) {
   }
   return data;
 }
+
+export async function updateIssue(token, id, fields) {
+  const response = await fetch(`${API_URL}/issues/${id}/`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Token ${token}`,
+    },
+    body: JSON.stringify(fields),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(formatErrors(data));
+  }
+  return data;
+}
